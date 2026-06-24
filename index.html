@@ -133,7 +133,49 @@ let towers = [];            // { gx, gy, type, cooldownRemaining }
 let selectedTower = null;   // 'arrow' | 'ice' | 'cannon' | null
 let gold = 200;
 let lives = 20;
-let wave = 0;
+let gameState = 'prep'; // prep | wave | intermission | gameover | victory
+let stateTimer = 10;    // seconds
+let currentWave = 0;
+
+function setState(state, timer) {
+  gameState = state;
+  stateTimer = timer;
+}
+
+function updateState() {
+  if (gameState === 'gameover' || gameState === 'victory') return;
+
+  stateTimer -= 1/60;
+  document.getElementById('timer').textContent = Math.ceil(stateTimer);
+
+  if (stateTimer <= 0) {
+    if (gameState === 'prep') {
+      currentWave = 1;
+      spawnWave(currentWave);
+      setState('wave', Infinity);
+      document.getElementById('timer').textContent = '--';
+    } else if (gameState === 'intermission') {
+      currentWave++;
+      if (currentWave > WAVES.length) {
+        setState('victory', Infinity);
+        document.getElementById('timer').textContent = '\u{1F389}';
+      } else {
+        spawnWave(currentWave);
+        setState('wave', Infinity);
+        document.getElementById('timer').textContent = '--';
+      }
+    }
+  }
+
+  // Check wave complete
+  if (gameState === 'wave' && spawnQueue.length === 0 && enemies.length === 0) {
+    if (currentWave >= WAVES.length) {
+      setState('victory', Infinity);
+    } else {
+      setState('intermission', 3);
+    }
+  }
+}
 
 const ENEMY_TYPES = {
   small:  { name:'小怪', shape:'circle', color:'#FF9800', hp:50,  speed:60, reward:10, damage:1, radius:12 },
@@ -165,7 +207,7 @@ let spawnQueue = [];
 let spawnTimer = 0;
 
 function spawnWave(n) {
-  wave = n;
+  currentWave = n;
   const w = WAVES[n - 1];
   spawnQueue = [...w.enemies];
   spawnTimer = 0;
@@ -173,8 +215,7 @@ function spawnWave(n) {
 }
 
 function gameOver() {
-  // Stub — full game-over state in Task 6
-  console.log('GAME OVER');
+  setState('gameover', Infinity);
 }
 
 function updateEnemies() {
@@ -193,7 +234,7 @@ function updateEnemies() {
         alive: true,
         slowTimer: 0,
       });
-      spawnTimer = WAVES[wave - 1].interval / 60; // frames
+      spawnTimer = WAVES[currentWave - 1].interval / 60; // frames
     }
   }
 
@@ -347,6 +388,10 @@ document.querySelectorAll('.tower-btn').forEach(btn => {
 
 // Canvas click — place selected tower
 canvas.addEventListener('click', (e) => {
+  if (gameState === 'gameover' || gameState === 'victory') {
+    restart();
+    return;
+  }
   if (!selectedTower) return;
   const rect = canvas.getBoundingClientRect();
   const mx = e.clientX - rect.left;
@@ -398,6 +443,7 @@ function gameLoop() {
 }
 
 function update() {
+  updateState();
   updateEnemies();
   updateTowers();
   updateBullets();
@@ -406,7 +452,12 @@ function update() {
 function updateHUD() {
   document.getElementById('lives').textContent = lives;
   document.getElementById('gold').textContent = gold;
-  document.getElementById('wave').textContent = wave + '/10';
+  document.getElementById('wave').textContent = `${currentWave}/${WAVES.length}`;
+  // Update tower button disabled states
+  document.querySelectorAll('.tower-btn').forEach(btn => {
+    const type = btn.dataset.tower;
+    btn.disabled = gold < TOWER_TYPES[type].cost;
+  });
 }
 
 function drawEnemies() {
@@ -558,6 +609,46 @@ function drawPath() {
   ctx.fillRect(e.x * CELL + 4, e.y * CELL + 4, CELL - 8, CELL - 8);
 }
 
+function drawOverlay() {
+  if (gameState === 'gameover') {
+    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#F44336';
+    ctx.font = 'bold 48px "Courier New"';
+    ctx.textAlign = 'center';
+    ctx.fillText('游戏结束', canvas.width/2, canvas.height/2 - 20);
+    ctx.fillStyle = '#fff';
+    ctx.font = '20px "Courier New"';
+    ctx.fillText('点击任意位置重新开始', canvas.width/2, canvas.height/2 + 30);
+  }
+  if (gameState === 'victory') {
+    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#FFD700';
+    ctx.font = 'bold 48px "Courier New"';
+    ctx.textAlign = 'center';
+    ctx.fillText('你赢了！', canvas.width/2, canvas.height/2 - 20);
+    ctx.fillStyle = '#fff';
+    ctx.font = '20px "Courier New"';
+    ctx.fillText('点击任意位置重新开始', canvas.width/2, canvas.height/2 + 30);
+  }
+}
+
+function restart() {
+  towers = [];
+  enemies = [];
+  bullets = [];
+  spawnQueue = [];
+  gold = 200;
+  lives = 20;
+  currentWave = 0;
+  selectedTower = null;
+  document.querySelectorAll('.tower-btn').forEach(b => b.classList.remove('selected'));
+  canvas.style.cursor = 'default';
+  updateHUD();
+  setState('prep', 10);
+}
+
 function render() {
   ctx.fillStyle = '#2C2C2C';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -567,6 +658,7 @@ function render() {
   drawBullets();
   drawTowers();
   drawPlacementPreview();
+  drawOverlay();
 }
 
 gameLoop();
