@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>塔防小游戏</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1a1a2e;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    font-family: 'Courier New', monospace;
+    color: #eee;
+  }
+  #game-container {
+    position: relative;
+    width: 800px;
+  }
+  canvas {
+    display: block;
+    border: 2px solid #444;
+    border-radius: 4px;
+    background: #2C2C2C;
+  }
+  #hud {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: #1e1e30;
+    border: 2px solid #444;
+    border-top: none;
+    border-radius: 0 0 4px 4px;
+    font-size: 16px;
+  }
+  .hud-item { display: flex; align-items: center; gap: 6px; }
+  .hud-label { color: #999; }
+  .hud-value { color: #ffd700; font-weight: bold; }
+  #tower-panel {
+    display: flex;
+    gap: 8px;
+    padding: 8px 12px;
+    background: #1e1e30;
+    border: 2px solid #444;
+    border-top: none;
+    border-radius: 0 0 4px 4px;
+    margin-top: -2px;
+  }
+  .tower-btn {
+    flex: 1;
+    padding: 8px;
+    background: #333;
+    border: 2px solid #555;
+    border-radius: 4px;
+    color: #ccc;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+    transition: all 0.2s;
+  }
+  .tower-btn:hover { background: #444; border-color: #888; }
+  .tower-btn.selected { border-color: #ffd700; background: #3a3a20; color: #ffd700; }
+  .tower-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .tower-btn .cost { color: #ffd700; font-size: 11px; }
+</style>
+</head>
+<body>
+<div id="game-container">
+  <canvas id="game" width="800" height="600"></canvas>
+  <div id="hud">
+    <div class="hud-item"><span class="hud-label">❤️ 生命</span><span class="hud-value" id="lives">20</span></div>
+    <div class="hud-item"><span class="hud-label">💰 金币</span><span class="hud-value" id="gold">200</span></div>
+    <div class="hud-item"><span class="hud-label">🌊 波次</span><span class="hud-value" id="wave">0/10</span></div>
+    <div class="hud-item"><span class="hud-label">⏱️</span><span class="hud-value" id="timer">--</span></div>
+  </div>
+  <div id="tower-panel">
+    <button class="tower-btn" data-tower="arrow">🟢 箭塔<br><span class="cost">💰50</span></button>
+    <button class="tower-btn" data-tower="ice">🔵 冰塔<br><span class="cost">💰75</span></button>
+    <button class="tower-btn" data-tower="cannon">🔴 炮塔<br><span class="cost">💰100</span></button>
+  </div>
+</div>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const COLS = 20, ROWS = 15, CELL = 40;
+
+// Game loop
+function gameLoop() {
+  update();
+  render();
+  requestAnimationFrame(gameLoop);
+}
+
+function update() { /* TODO: Task 2+ */ }
+function render() {
+  ctx.fillStyle = '#2C2C2C';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
+
+gameLoop();
+</script>
+</body>
+</html>
