@@ -135,6 +135,103 @@ let gold = 200;
 let lives = 20;
 let wave = 0;
 
+const ENEMY_TYPES = {
+  small:  { name:'小怪', shape:'circle', color:'#FF9800', hp:50,  speed:60, reward:10, damage:1, radius:12 },
+  medium: { name:'中怪', shape:'square', color:'#9C27B0', hp:120, speed:40, reward:20, damage:2, radius:14 },
+  boss:   { name:'Boss', shape:'hexagon',color:'#DC143C', hp:400, speed:30, reward:50, damage:5, radius:18 },
+};
+
+// Aliases for wave definitions
+const E = ENEMY_TYPES;
+
+let enemies = []; // { type, hp, maxHp, speed, progress, alive, slowTimer }
+
+const WAVES = [
+  { enemies: Array(8).fill('small'),  interval: 800 },
+  { enemies: Array(12).fill('small'), interval: 700 },
+  { enemies: Array(10).fill('medium'),interval: 900 },
+  { enemies: [...Array(8).fill('small'), ...Array(7).fill('medium')], interval: 700 },
+  { enemies: Array(12).fill('medium'),interval: 800 },
+  { enemies: Array(20).fill('small'), interval: 500 },
+  { enemies: [...Array(10).fill('medium'),...Array(8).fill('small')], interval: 600 },
+  { enemies: Array(2).fill('boss'),   interval: 1500 },
+  { enemies: [...Array(8).fill('small'),...Array(8).fill('medium'),...Array(4).fill('boss')], interval: 600 },
+  { enemies: Array(5).fill('boss'),   interval: 1200 },
+];
+
+let spawnQueue = [];
+let spawnTimer = 0;
+
+function spawnWave(n) {
+  wave = n;
+  const w = WAVES[n - 1];
+  spawnQueue = [...w.enemies];
+  spawnTimer = 0;
+  updateHUD();
+}
+
+function gameOver() {
+  // Stub — full game-over state in Task 6
+  console.log('GAME OVER');
+}
+
+function updateEnemies() {
+  // Spawning
+  if (spawnQueue.length > 0) {
+    spawnTimer--;
+    if (spawnTimer <= 0) {
+      const type = spawnQueue.shift();
+      const def = ENEMY_TYPES[type];
+      enemies.push({
+        type,
+        hp: def.hp,
+        maxHp: def.hp,
+        speed: def.speed,
+        progress: 0,        // distance traveled along path in pixels
+        alive: true,
+        slowTimer: 0,
+      });
+      spawnTimer = WAVES[wave - 1].interval / 60; // frames
+    }
+  }
+
+  // Movement
+  for (const enemy of enemies) {
+    if (!enemy.alive) continue;
+    const speed = enemy.slowTimer > 0 ? enemy.speed * 0.5 : enemy.speed;
+    enemy.progress += speed / 60; // px per frame at 60fps
+    if (enemy.slowTimer > 0) enemy.slowTimer -= 1/60;
+
+    // Check if reached end
+    if (enemy.progress >= totalPathLen) {
+      enemy.alive = false;
+      lives -= ENEMY_TYPES[enemy.type].damage;
+      updateHUD();
+      if (lives <= 0) gameOver();
+    }
+  }
+
+  // Clean up dead enemies
+  enemies = enemies.filter(e => e.alive);
+}
+
+// Helper: get pixel position of an enemy on the path
+function getEnemyPos(enemy) {
+  let remaining = enemy.progress;
+  for (let i = 0; i < segLengths.length; i++) {
+    if (remaining <= segLengths[i]) {
+      const t = remaining / segLengths[i];
+      const a = pathPx[i], b = pathPx[i+1];
+      return {
+        x: a.x + (b.x - a.x) * t,
+        y: a.y + (b.y - a.y) * t
+      };
+    }
+    remaining -= segLengths[i];
+  }
+  return pathPx[pathPx.length - 1]; // at end
+}
+
 // Mouse cell tracking
 let mouseCell = null;
 
@@ -206,12 +303,59 @@ function gameLoop() {
   requestAnimationFrame(gameLoop);
 }
 
-function update() { /* TODO: Task 2+ */ }
+function update() {
+  updateEnemies();
+}
 
 function updateHUD() {
   document.getElementById('lives').textContent = lives;
   document.getElementById('gold').textContent = gold;
   document.getElementById('wave').textContent = wave + '/10';
+}
+
+function drawEnemies() {
+  enemies.forEach(enemy => {
+    const pos = getEnemyPos(enemy);
+    const def = ENEMY_TYPES[enemy.type];
+
+    // Draw shape
+    ctx.fillStyle = enemy.slowTimer > 0 ? '#87CEEB' : def.color;
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1.5;
+
+    if (def.shape === 'circle') {
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, def.radius, 0, Math.PI*2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (def.shape === 'square') {
+      ctx.fillRect(pos.x - def.radius, pos.y - def.radius, def.radius*2, def.radius*2);
+      ctx.strokeRect(pos.x - def.radius, pos.y - def.radius, def.radius*2, def.radius*2);
+    } else if (def.shape === 'hexagon') {
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const angle = Math.PI/6 + i * Math.PI/3;
+        const vx = pos.x + def.radius * Math.cos(angle);
+        const vy = pos.y + def.radius * Math.sin(angle);
+        if (i===0) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Health bar
+    const barW = def.radius * 2.5;
+    const barH = 4;
+    const barX = pos.x - barW/2;
+    const barY = pos.y - def.radius - 8;
+    ctx.fillStyle = '#333';
+    ctx.fillRect(barX, barY, barW, barH);
+    ctx.fillStyle = enemy.hp / enemy.maxHp > 0.5 ? '#4CAF50'
+                  : enemy.hp / enemy.maxHp > 0.25 ? '#FF9800' : '#F44336';
+    ctx.fillRect(barX, barY, barW * (enemy.hp / enemy.maxHp), barH);
+  });
 }
 
 function drawTowers() {
@@ -314,6 +458,7 @@ function render() {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   drawGrid();
   drawPath();
+  drawEnemies();
   drawTowers();
   drawPlacementPreview();
 }
