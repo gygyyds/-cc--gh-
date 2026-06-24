@@ -145,6 +145,8 @@ const ENEMY_TYPES = {
 const E = ENEMY_TYPES;
 
 let enemies = []; // { type, hp, maxHp, speed, progress, alive, slowTimer }
+let bullets = []; // { x, y, target, damage, special }
+let effects = []; // { x, y, timer, type } — visual effects
 
 const WAVES = [
   { enemies: Array(8).fill('small'),  interval: 800 },
@@ -232,6 +234,98 @@ function getEnemyPos(enemy) {
   return pathPx[pathPx.length - 1]; // at end
 }
 
+// --- Tower targeting & bullet system ---
+
+function updateTowers() {
+  for (const tower of towers) {
+    if (tower.cooldownRemaining > 0) {
+      tower.cooldownRemaining--;
+      continue;
+    }
+
+    const def = TOWER_TYPES[tower.type];
+    const cx = tower.gx * CELL + CELL/2;
+    const cy = tower.gy * CELL + CELL/2;
+
+    // Find target: alive enemy within range, closest to exit
+    let bestEnemy = null;
+    let bestProgress = -1;
+    for (const enemy of enemies) {
+      if (!enemy.alive) continue;
+      const pos = getEnemyPos(enemy);
+      const dx = pos.x - cx, dy = pos.y - cy;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      if (dist <= def.range && enemy.progress > bestProgress) {
+        bestEnemy = enemy;
+        bestProgress = enemy.progress;
+      }
+    }
+
+    if (bestEnemy) {
+      // Fire bullet
+      bullets.push({
+        x: cx, y: cy,
+        target: bestEnemy,
+        damage: def.damage,
+        special: def.special,
+      });
+      tower.cooldownRemaining = def.cooldown;
+    }
+  }
+}
+
+function updateBullets() {
+  for (const bullet of bullets) {
+    if (!bullet.target.alive) { bullet.dead = true; continue; }
+    const pos = getEnemyPos(bullet.target);
+    const dx = pos.x - bullet.x;
+    const dy = pos.y - bullet.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+
+    if (dist < 8) {
+      // Hit!
+      applyDamage(bullet);
+      bullet.dead = true;
+    } else {
+      // Home toward target
+      const speed = 300 / 60; // px per frame
+      bullet.x += (dx / dist) * speed;
+      bullet.y += (dy / dist) * speed;
+    }
+  }
+  bullets = bullets.filter(b => !b.dead);
+}
+
+function applyDamage(bullet) {
+  const enemy = bullet.target;
+  enemy.hp -= bullet.damage;
+
+  if (bullet.special === 'slow') {
+    enemy.slowTimer = 2; // 2 seconds
+  }
+
+  if (bullet.special === 'aoe') {
+    // Splash damage to nearby enemies
+    const pos = getEnemyPos(enemy);
+    for (const other of enemies) {
+      if (other === enemy || !other.alive) continue;
+      const op = getEnemyPos(other);
+      const dx = op.x - pos.x, dy = op.y - pos.y;
+      if (Math.sqrt(dx*dx + dy*dy) <= 60) {
+        other.hp -= bullet.damage * 0.5;
+      }
+    }
+  }
+
+  // Check death
+  if (enemy.hp <= 0) {
+    enemy.alive = false;
+    enemy.hp = 0;
+    gold += ENEMY_TYPES[enemy.type].reward;
+    updateHUD();
+  }
+}
+
 // Mouse cell tracking
 let mouseCell = null;
 
@@ -305,6 +399,8 @@ function gameLoop() {
 
 function update() {
   updateEnemies();
+  updateTowers();
+  updateBullets();
 }
 
 function updateHUD() {
@@ -390,6 +486,15 @@ function drawTowers() {
   });
 }
 
+function drawBullets() {
+  ctx.fillStyle = '#FFEB3B';
+  bullets.forEach(b => {
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, 3, 0, Math.PI*2);
+    ctx.fill();
+  });
+}
+
 function drawPlacementPreview() {
   if (!selectedTower || !mouseCell) return;
   const { gx, gy } = mouseCell;
@@ -459,6 +564,7 @@ function render() {
   drawGrid();
   drawPath();
   drawEnemies();
+  drawBullets();
   drawTowers();
   drawPlacementPreview();
 }
