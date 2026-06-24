@@ -189,6 +189,7 @@ const E = ENEMY_TYPES;
 let enemies = []; // { type, hp, maxHp, speed, progress, alive, slowTimer }
 let bullets = []; // { x, y, target, damage, special }
 let effects = []; // { x, y, timer, type } — visual effects
+let particles = []; // { x, y, vx, vy, life, color }
 
 const WAVES = [
   { enemies: Array(8).fill('small'),  interval: 800 },
@@ -275,6 +276,41 @@ function getEnemyPos(enemy) {
   return pathPx[pathPx.length - 1]; // at end
 }
 
+// --- Particle system ---
+function spawnParticles(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 1 + Math.random() * 3;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 20 + Math.random() * 20,
+      color
+    });
+  }
+}
+
+function updateParticles() {
+  particles.forEach(p => {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life--;
+  });
+  particles = particles.filter(p => p.life > 0);
+}
+
+function drawParticles() {
+  particles.forEach(p => {
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = p.life / 40;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 2, 0, Math.PI*2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+}
+
 // --- Tower targeting & bullet system ---
 
 function updateTowers() {
@@ -358,17 +394,22 @@ function applyDamage(bullet) {
     }
   }
 
-  // Check death
-  if (enemy.hp <= 0) {
-    enemy.alive = false;
-    enemy.hp = 0;
-    gold += ENEMY_TYPES[enemy.type].reward;
-    updateHUD();
+  // Check for any enemies killed (direct hit or splash)
+  for (const e of enemies) {
+    if (e.hp <= 0 && e.alive) {
+      e.alive = false;
+      e.hp = 0;
+      gold += ENEMY_TYPES[e.type].reward;
+      const epos = getEnemyPos(e);
+      spawnParticles(epos.x, epos.y, ENEMY_TYPES[e.type].color, 10);
+    }
   }
+  updateHUD();
 }
 
 // Mouse cell tracking
 let mouseCell = null;
+let hoveredTower = null; // Tower being hovered for range display
 
 // Tower button handlers
 document.querySelectorAll('.tower-btn').forEach(btn => {
@@ -386,18 +427,31 @@ document.querySelectorAll('.tower-btn').forEach(btn => {
   });
 });
 
-// Canvas click — place selected tower
+// Canvas click — tower sell or placement
 canvas.addEventListener('click', (e) => {
   if (gameState === 'gameover' || gameState === 'victory') {
     restart();
     return;
   }
-  if (!selectedTower) return;
   const rect = canvas.getBoundingClientRect();
   const mx = e.clientX - rect.left;
   const my = e.clientY - rect.top;
   const gx = Math.floor(mx / CELL);
   const gy = Math.floor(my / CELL);
+
+  // Check if clicking on existing tower (when no tower type selected)
+  if (!selectedTower) {
+    const clickedTower = towers.find(t => t.gx === gx && t.gy === gy);
+    if (clickedTower) {
+      if (confirm(`出售 ${TOWER_TYPES[clickedTower.type].name}？返还 ${Math.floor(TOWER_TYPES[clickedTower.type].cost * 0.6)} 金币`)) {
+        gold += Math.floor(TOWER_TYPES[clickedTower.type].cost * 0.6);
+        towers = towers.filter(t => t !== clickedTower);
+        updateHUD();
+      }
+      return;
+    }
+    return;
+  }
 
   if (isOnPath(gx, gy)) return;
   if (towers.find(t => t.gx === gx && t.gy === gy)) return;
@@ -427,12 +481,19 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// Mousemove — track mouse cell for placement preview
+// Mousemove — track mouse cell for placement preview and tower hover
 canvas.addEventListener('mousemove', (e) => {
   const rect = canvas.getBoundingClientRect();
   const mx = e.clientX - rect.left;
   const my = e.clientY - rect.top;
   mouseCell = { gx: Math.floor(mx / CELL), gy: Math.floor(my / CELL) };
+
+  // Track tower being hovered for range display
+  if (!selectedTower && gameState !== 'gameover' && gameState !== 'victory') {
+    hoveredTower = towers.find(t => t.gx === mouseCell.gx && t.gy === mouseCell.gy) || null;
+  } else {
+    hoveredTower = null;
+  }
 });
 
 // Game loop
@@ -447,6 +508,7 @@ function update() {
   updateEnemies();
   updateTowers();
   updateBullets();
+  updateParticles();
 }
 
 function updateHUD() {
@@ -454,9 +516,10 @@ function updateHUD() {
   document.getElementById('gold').textContent = gold;
   document.getElementById('wave').textContent = `${currentWave}/${WAVES.length}`;
   // Update tower button disabled states
+  const isGameActive = gameState !== 'gameover' && gameState !== 'victory';
   document.querySelectorAll('.tower-btn').forEach(btn => {
     const type = btn.dataset.tower;
-    btn.disabled = gold < TOWER_TYPES[type].cost;
+    btn.disabled = !isGameActive || gold < TOWER_TYPES[type].cost;
   });
 }
 
@@ -565,6 +628,20 @@ function drawPlacementPreview() {
   }
 }
 
+function drawTowerRange() {
+  if (!hoveredTower) return;
+  const def = TOWER_TYPES[hoveredTower.type];
+  const cx = hoveredTower.gx * CELL + CELL/2;
+  const cy = hoveredTower.gy * CELL + CELL/2;
+  ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, def.range, 0, Math.PI*2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
 function drawGrid() {
   ctx.strokeStyle = '#3a3a3a';
   ctx.lineWidth = 0.5;
@@ -638,11 +715,13 @@ function restart() {
   towers = [];
   enemies = [];
   bullets = [];
+  particles = [];
   spawnQueue = [];
   gold = 200;
   lives = 20;
   currentWave = 0;
   selectedTower = null;
+  hoveredTower = null;
   document.querySelectorAll('.tower-btn').forEach(b => b.classList.remove('selected'));
   canvas.style.cursor = 'default';
   updateHUD();
@@ -657,7 +736,9 @@ function render() {
   drawEnemies();
   drawBullets();
   drawTowers();
+  drawParticles();
   drawPlacementPreview();
+  drawTowerRange();
   drawOverlay();
 }
 
