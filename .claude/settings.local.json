@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls \"C:/Users/Lenovo/.claude/plugins/cache/superpowers-marketplace/superpowers/6.0.3/skills/subagent-driven-development/scripts/\")",
+      "Read(//c/Users/Lenovo/.claude/plugins/cache/superpowers-marketplace/superpowers/6.0.3/skills/subagent-driven-development/scripts/**)",
+      "Bash(git add *)",
+      "Bash(git commit *)"
+    ]
+  }
+}
