@@ -140,6 +140,7 @@ let currentWave = 0;
 function setState(state, timer) {
   gameState = state;
   stateTimer = timer;
+  updateHUD();
 }
 
 function updateState() {
@@ -182,9 +183,6 @@ const ENEMY_TYPES = {
   medium: { name:'中怪', shape:'square', color:'#9C27B0', hp:120, speed:40, reward:20, damage:2, radius:14 },
   boss:   { name:'Boss', shape:'hexagon',color:'#DC143C', hp:400, speed:30, reward:50, damage:5, radius:18 },
 };
-
-// Aliases for wave definitions
-const E = ENEMY_TYPES;
 
 let enemies = []; // { type, hp, maxHp, speed, progress, alive, slowTimer }
 let bullets = []; // { x, y, target, damage, special }
@@ -235,7 +233,7 @@ function updateEnemies() {
         alive: true,
         slowTimer: 0,
       });
-      spawnTimer = WAVES[currentWave - 1].interval / 60; // frames
+      spawnTimer = Math.ceil(WAVES[currentWave - 1].interval * 60 / 1000); // convert ms to frames
     }
   }
 
@@ -697,6 +695,7 @@ function drawOverlay() {
     ctx.fillStyle = '#fff';
     ctx.font = '20px "Courier New"';
     ctx.fillText('点击任意位置重新开始', canvas.width/2, canvas.height/2 + 30);
+    ctx.textAlign = 'start';
   }
   if (gameState === 'victory') {
     ctx.fillStyle = 'rgba(0,0,0,0.7)';
@@ -708,6 +707,7 @@ function drawOverlay() {
     ctx.fillStyle = '#fff';
     ctx.font = '20px "Courier New"';
     ctx.fillText('点击任意位置重新开始', canvas.width/2, canvas.height/2 + 30);
+    ctx.textAlign = 'start';
   }
 }
 
@@ -715,6 +715,7 @@ function restart() {
   towers = [];
   enemies = [];
   bullets = [];
+  effects = [];
   particles = [];
   spawnQueue = [];
   gold = 200;
