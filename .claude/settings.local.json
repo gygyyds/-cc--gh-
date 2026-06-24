@@ -4,7 +4,17 @@
       "Bash(ls \"C:/Users/Lenovo/.claude/plugins/cache/superpowers-marketplace/superpowers/6.0.3/skills/subagent-driven-development/scripts/\")",
       "Read(//c/Users/Lenovo/.claude/plugins/cache/superpowers-marketplace/superpowers/6.0.3/skills/subagent-driven-development/scripts/**)",
       "Bash(git add *)",
-      "Bash(git commit *)"
+      "Bash(git commit *)",
+      "Bash(\"C:/Users/Lenovo/.claude/plugins/cache/superpowers-marketplace/superpowers/6.0.3/skills/subagent-driven-development/scripts/task-brief\" \"docs/superpowers/plans/2026-06-24-tower-defense-plan.md\" 3)",
+      "Bash(\"C:/Users/Lenovo/.claude/plugins/cache/superpowers-marketplace/superpowers/6.0.3/skills/subagent-driven-development/scripts/review-package\" 519cc0c f475b50)",
+      "Bash(start \"\" \"C:\\\\Users\\\\Lenovo\\\\Desktop\\\\终端版cc项目\\\\cc项目+gh（1）\\\\index.html\")",
+      "Bash(git -C \"C:\\\\Users\\\\Lenovo\\\\Desktop\\\\终端版cc项目\\\\cc项目+gh（1）\" add index.html .superpowers/sdd/task-4-report.md)",
+      "Bash(git -C \"C:\\\\Users\\\\Lenovo\\\\Desktop\\\\终端版cc项目\\\\cc项目+gh（1）\" commit -m \"feat: Task 4 - enemy system and path movement\")",
+      "Bash(git -C \"C:\\\\Users\\\\Lenovo\\\\Desktop\\\\终端版cc项目\\\\cc项目+gh（1）\" add index.html)",
+      "Bash(\"C:/Users/Lenovo/.claude/plugins/cache/superpowers-marketplace/superpowers/6.0.3/skills/subagent-driven-development/scripts/review-package\" f475b50 *)",
+      "Bash(\"C:/Users/Lenovo/.claude/plugins/cache/superpowers-marketplace/superpowers/6.0.3/skills/subagent-driven-development/scripts/review-package\" 12a1751 b15ec93)",
+      "Bash(\"C:/Users/Lenovo/.claude/plugins/cache/superpowers-marketplace/superpowers/6.0.3/skills/subagent-driven-development/scripts/review-package\" b15ec93 *)",
+      "Bash(node -e ' *)"
     ]
   }
 }

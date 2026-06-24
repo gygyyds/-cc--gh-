@@ -123,9 +123,9 @@ function isOnPath(gx, gy) {
 
 // Tower type definitions
 const TOWER_TYPES = {
-  arrow:  { name:'箭塔', shape:'triangle', color:'#4CAF50', damage:15, range:150, cooldown:30, cost:50,  special:null },
-  ice:    { name:'冰塔', shape:'diamond',  color:'#2196F3', damage:5,  range:120, cooldown:60, cost:75,  special:'slow' },
-  cannon: { name:'炮塔', shape:'square',   color:'#F44336', damage:40, range:100, cooldown:90, cost:100, special:'aoe' },
+  arrow:  { name:'箭塔', shape:'triangle', color:'#4CAF50', damage:15, range:150, cooldown:0.5, cost:50,  special:null },
+  ice:    { name:'冰塔', shape:'diamond',  color:'#2196F3', damage:5,  range:120, cooldown:1.0, cost:75,  special:'slow' },
+  cannon: { name:'炮塔', shape:'square',   color:'#F44336', damage:40, range:100, cooldown:1.5, cost:100, special:'aoe' },
 };
 
 // Game state
@@ -143,11 +143,11 @@ function setState(state, timer) {
   updateHUD();
 }
 
-function updateState() {
+function updateState(dt) {
   if (gameState === 'gameover' || gameState === 'victory') return;
 
-  stateTimer -= 1/60;
-  document.getElementById('timer').textContent = Math.ceil(stateTimer);
+  stateTimer -= dt;
+  document.getElementById('timer').textContent = isFinite(stateTimer) ? Math.ceil(stateTimer) : '--';
 
   if (stateTimer <= 0) {
     if (gameState === 'prep') {
@@ -190,16 +190,16 @@ let effects = []; // { x, y, timer, type } — visual effects
 let particles = []; // { x, y, vx, vy, life, color }
 
 const WAVES = [
-  { enemies: Array(8).fill('small'),  interval: 800 },
-  { enemies: Array(12).fill('small'), interval: 700 },
-  { enemies: Array(10).fill('medium'),interval: 900 },
-  { enemies: [...Array(8).fill('small'), ...Array(7).fill('medium')], interval: 700 },
-  { enemies: Array(12).fill('medium'),interval: 800 },
-  { enemies: Array(20).fill('small'), interval: 500 },
-  { enemies: [...Array(10).fill('medium'),...Array(8).fill('small')], interval: 600 },
-  { enemies: Array(2).fill('boss'),   interval: 1500 },
-  { enemies: [...Array(8).fill('small'),...Array(8).fill('medium'),...Array(4).fill('boss')], interval: 600 },
-  { enemies: Array(5).fill('boss'),   interval: 1200 },
+  { enemies: Array(8).fill('small'),  interval: 0.8 },
+  { enemies: Array(12).fill('small'), interval: 0.7 },
+  { enemies: Array(10).fill('medium'),interval: 0.9 },
+  { enemies: [...Array(8).fill('small'), ...Array(7).fill('medium')], interval: 0.7 },
+  { enemies: Array(12).fill('medium'),interval: 0.8 },
+  { enemies: Array(20).fill('small'), interval: 0.5 },
+  { enemies: [...Array(10).fill('medium'),...Array(8).fill('small')], interval: 0.6 },
+  { enemies: Array(2).fill('boss'),   interval: 1.5 },
+  { enemies: [...Array(8).fill('small'),...Array(8).fill('medium'),...Array(4).fill('boss')], interval: 0.6 },
+  { enemies: Array(5).fill('boss'),   interval: 1.2 },
 ];
 
 let spawnQueue = [];
@@ -209,7 +209,7 @@ function spawnWave(n) {
   currentWave = n;
   const w = WAVES[n - 1];
   spawnQueue = [...w.enemies];
-  spawnTimer = 0;
+  spawnTimer = 0; // first enemy spawns immediately (in seconds, decremented by dt)
   updateHUD();
 }
 
@@ -217,10 +217,10 @@ function gameOver() {
   setState('gameover', Infinity);
 }
 
-function updateEnemies() {
+function updateEnemies(dt) {
   // Spawning
   if (spawnQueue.length > 0) {
-    spawnTimer--;
+    spawnTimer -= dt;
     if (spawnTimer <= 0) {
       const type = spawnQueue.shift();
       const def = ENEMY_TYPES[type];
@@ -233,7 +233,7 @@ function updateEnemies() {
         alive: true,
         slowTimer: 0,
       });
-      spawnTimer = Math.ceil(WAVES[currentWave - 1].interval * 60 / 1000); // convert ms to frames
+      spawnTimer = WAVES[currentWave - 1].interval; // seconds between enemies
     }
   }
 
@@ -241,8 +241,8 @@ function updateEnemies() {
   for (const enemy of enemies) {
     if (!enemy.alive) continue;
     const speed = enemy.slowTimer > 0 ? enemy.speed * 0.5 : enemy.speed;
-    enemy.progress += speed / 60; // px per frame at 60fps
-    if (enemy.slowTimer > 0) enemy.slowTimer -= 1/60;
+    enemy.progress += speed * dt;
+    if (enemy.slowTimer > 0) enemy.slowTimer -= dt;
 
     // Check if reached end
     if (enemy.progress >= totalPathLen) {
@@ -278,22 +278,23 @@ function getEnemyPos(enemy) {
 function spawnParticles(x, y, color, count) {
   for (let i = 0; i < count; i++) {
     const angle = Math.random() * Math.PI * 2;
-    const speed = 1 + Math.random() * 3;
+    const speed = 60 + Math.random() * 180; // px per second
     particles.push({
       x, y,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
-      life: 20 + Math.random() * 20,
+      life: (20 + Math.random() * 20) / 60, // seconds
+      maxLife: 40 / 60, // used for alpha fade
       color
     });
   }
 }
 
-function updateParticles() {
+function updateParticles(dt) {
   particles.forEach(p => {
-    p.x += p.vx;
-    p.y += p.vy;
-    p.life--;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
   });
   particles = particles.filter(p => p.life > 0);
 }
@@ -301,7 +302,7 @@ function updateParticles() {
 function drawParticles() {
   particles.forEach(p => {
     ctx.fillStyle = p.color;
-    ctx.globalAlpha = p.life / 40;
+    ctx.globalAlpha = p.life / p.maxLife;
     ctx.beginPath();
     ctx.arc(p.x, p.y, 2, 0, Math.PI*2);
     ctx.fill();
@@ -311,10 +312,10 @@ function drawParticles() {
 
 // --- Tower targeting & bullet system ---
 
-function updateTowers() {
+function updateTowers(dt) {
   for (const tower of towers) {
     if (tower.cooldownRemaining > 0) {
-      tower.cooldownRemaining--;
+      tower.cooldownRemaining -= dt;
       continue;
     }
 
@@ -349,7 +350,7 @@ function updateTowers() {
   }
 }
 
-function updateBullets() {
+function updateBullets(dt) {
   for (const bullet of bullets) {
     if (!bullet.target.alive) { bullet.dead = true; continue; }
     const pos = getEnemyPos(bullet.target);
@@ -363,9 +364,9 @@ function updateBullets() {
       bullet.dead = true;
     } else {
       // Home toward target
-      const speed = 300 / 60; // px per frame
-      bullet.x += (dx / dist) * speed;
-      bullet.y += (dy / dist) * speed;
+      const speed = 300; // px per second
+      bullet.x += (dx / dist) * speed * dt;
+      bullet.y += (dy / dist) * speed * dt;
     }
   }
   bullets = bullets.filter(b => !b.dead);
@@ -409,19 +410,27 @@ function applyDamage(bullet) {
 let mouseCell = null;
 let hoveredTower = null; // Tower being hovered for range display
 
+// Tower selection logic (shared by button clicks and hotkeys)
+function selectTowerType(type) {
+  if (gameState === 'gameover' || gameState === 'victory') return;
+
+  if (selectedTower === type) {
+    // Toggle off
+    selectedTower = null;
+    document.querySelectorAll('.tower-btn').forEach(b => b.classList.remove('selected'));
+  } else {
+    document.querySelectorAll('.tower-btn').forEach(b => b.classList.remove('selected'));
+    selectedTower = type;
+    const btn = document.querySelector(`.tower-btn[data-tower="${type}"]`);
+    if (btn) btn.classList.add('selected');
+  }
+  canvas.style.cursor = selectedTower ? 'crosshair' : 'default';
+}
+
 // Tower button handlers
 document.querySelectorAll('.tower-btn').forEach(btn => {
   btn.addEventListener('click', () => {
-    const type = btn.dataset.tower;
-    if (selectedTower === type) {
-      selectedTower = null;
-      btn.classList.remove('selected');
-    } else {
-      document.querySelectorAll('.tower-btn').forEach(b => b.classList.remove('selected'));
-      selectedTower = type;
-      btn.classList.add('selected');
-    }
-    canvas.style.cursor = selectedTower ? 'crosshair' : 'default';
+    selectTowerType(btn.dataset.tower);
   });
 });
 
@@ -461,22 +470,20 @@ canvas.addEventListener('click', (e) => {
   updateHUD();
 });
 
-// Right-click / Esc cancels selection
+// Right-click cancels selection
 canvas.addEventListener('contextmenu', (e) => {
   e.preventDefault();
-  if (selectedTower) {
-    document.querySelectorAll('.tower-btn').forEach(b => b.classList.remove('selected'));
-    selectedTower = null;
-    canvas.style.cursor = 'default';
-  }
+  if (selectedTower) selectTowerType(selectedTower);
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && selectedTower) {
-    document.querySelectorAll('.tower-btn').forEach(b => b.classList.remove('selected'));
-    selectedTower = null;
-    canvas.style.cursor = 'default';
+  if (e.key === 'Escape') {
+    if (selectedTower) selectTowerType(selectedTower);
+    return;
   }
+  if (e.key === '1') selectTowerType('arrow');
+  if (e.key === '2') selectTowerType('ice');
+  if (e.key === '3') selectTowerType('cannon');
 });
 
 // Mousemove — track mouse cell for placement preview and tower hover
@@ -494,19 +501,23 @@ canvas.addEventListener('mousemove', (e) => {
   }
 });
 
-// Game loop
-function gameLoop() {
-  update();
+// Game loop (delta-time)
+let lastTime = performance.now();
+
+function gameLoop(now) {
+  const dt = Math.min((now - lastTime) / 1000, 0.1); // seconds, clamped to prevent spiral of death
+  lastTime = now;
+  update(dt);
   render();
   requestAnimationFrame(gameLoop);
 }
 
-function update() {
-  updateState();
-  updateEnemies();
-  updateTowers();
-  updateBullets();
-  updateParticles();
+function update(dt) {
+  updateState(dt);
+  updateEnemies(dt);
+  updateTowers(dt);
+  updateBullets(dt);
+  updateParticles(dt);
 }
 
 function updateHUD() {
@@ -743,7 +754,7 @@ function render() {
   drawOverlay();
 }
 
-gameLoop();
+gameLoop(performance.now());
 </script>
 </body>
 </html>
