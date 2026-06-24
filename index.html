@@ -121,6 +121,84 @@ function isOnPath(gx, gy) {
   return false;
 }
 
+// Tower type definitions
+const TOWER_TYPES = {
+  arrow:  { name:'箭塔', shape:'triangle', color:'#4CAF50', damage:15, range:150, cooldown:30, cost:50,  special:null },
+  ice:    { name:'冰塔', shape:'diamond',  color:'#2196F3', damage:5,  range:120, cooldown:60, cost:75,  special:'slow' },
+  cannon: { name:'炮塔', shape:'square',   color:'#F44336', damage:40, range:100, cooldown:90, cost:100, special:'aoe' },
+};
+
+// Game state
+let towers = [];            // { gx, gy, type, cooldownRemaining }
+let selectedTower = null;   // 'arrow' | 'ice' | 'cannon' | null
+let gold = 200;
+let lives = 20;
+let wave = 0;
+
+// Mouse cell tracking
+let mouseCell = null;
+
+// Tower button handlers
+document.querySelectorAll('.tower-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const type = btn.dataset.tower;
+    if (selectedTower === type) {
+      selectedTower = null;
+      btn.classList.remove('selected');
+    } else {
+      document.querySelectorAll('.tower-btn').forEach(b => b.classList.remove('selected'));
+      selectedTower = type;
+      btn.classList.add('selected');
+    }
+    canvas.style.cursor = selectedTower ? 'crosshair' : 'default';
+  });
+});
+
+// Canvas click — place selected tower
+canvas.addEventListener('click', (e) => {
+  if (!selectedTower) return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  const gx = Math.floor(mx / CELL);
+  const gy = Math.floor(my / CELL);
+
+  if (isOnPath(gx, gy)) return;
+  if (towers.find(t => t.gx === gx && t.gy === gy)) return;
+  const cost = TOWER_TYPES[selectedTower].cost;
+  if (gold < cost) return;
+
+  towers.push({ gx, gy, type: selectedTower, cooldownRemaining: 0 });
+  gold -= cost;
+  updateHUD();
+});
+
+// Right-click / Esc cancels selection
+canvas.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  if (selectedTower) {
+    document.querySelectorAll('.tower-btn').forEach(b => b.classList.remove('selected'));
+    selectedTower = null;
+    canvas.style.cursor = 'default';
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && selectedTower) {
+    document.querySelectorAll('.tower-btn').forEach(b => b.classList.remove('selected'));
+    selectedTower = null;
+    canvas.style.cursor = 'default';
+  }
+});
+
+// Mousemove — track mouse cell for placement preview
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  mouseCell = { gx: Math.floor(mx / CELL), gy: Math.floor(my / CELL) };
+});
+
 // Game loop
 function gameLoop() {
   update();
@@ -129,6 +207,63 @@ function gameLoop() {
 }
 
 function update() { /* TODO: Task 2+ */ }
+
+function updateHUD() {
+  document.getElementById('lives').textContent = lives;
+  document.getElementById('gold').textContent = gold;
+  document.getElementById('wave').textContent = wave + '/10';
+}
+
+function drawTowers() {
+  towers.forEach(t => {
+    const cx = t.gx * CELL + CELL/2, cy = t.gy * CELL + CELL/2;
+    const def = TOWER_TYPES[t.type];
+    ctx.fillStyle = def.color;
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+
+    if (def.shape === 'triangle') {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 14);
+      ctx.lineTo(cx + 12, cy + 10);
+      ctx.lineTo(cx - 12, cy + 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (def.shape === 'diamond') {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 14);
+      ctx.lineTo(cx + 12, cy);
+      ctx.lineTo(cx, cy + 14);
+      ctx.lineTo(cx - 12, cy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (def.shape === 'square') {
+      ctx.fillRect(cx - 12, cy - 12, 24, 24);
+      ctx.strokeRect(cx - 12, cy - 12, 24, 24);
+    }
+  });
+}
+
+function drawPlacementPreview() {
+  if (!selectedTower || !mouseCell) return;
+  const { gx, gy } = mouseCell;
+  const valid = !isOnPath(gx, gy) && !towers.find(t => t.gx === gx && t.gy === gy)
+                && gold >= TOWER_TYPES[selectedTower].cost;
+
+  ctx.fillStyle = valid ? 'rgba(76,175,80,0.3)' : 'rgba(244,67,54,0.3)';
+  ctx.fillRect(gx * CELL, gy * CELL, CELL, CELL);
+
+  // Draw range preview
+  if (valid) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(gx * CELL + CELL/2, gy * CELL + CELL/2, TOWER_TYPES[selectedTower].range, 0, Math.PI*2);
+    ctx.stroke();
+  }
+}
 
 function drawGrid() {
   ctx.strokeStyle = '#3a3a3a';
@@ -179,6 +314,8 @@ function render() {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   drawGrid();
   drawPath();
+  drawTowers();
+  drawPlacementPreview();
 }
 
 gameLoop();
